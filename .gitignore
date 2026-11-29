@@ -2,3 +2,4 @@
 .terraform/
 terraform.tfvars
 ansible/inventory/hosts.ini
+ansible/.vault_pass

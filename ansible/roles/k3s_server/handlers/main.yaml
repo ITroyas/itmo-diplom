@@ -1,0 +1,5 @@
+# Handler срабатывает только если задача с notify реально что-то изменила
+- name: Restart k3s
+  ansible.builtin.systemd:
+    name: k3s
+    state: restarted

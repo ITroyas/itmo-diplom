@@ -6,11 +6,15 @@ terraform {
   }
 }
 
+# куда ходить и в какой контекст. Значения идут из tfvars через переменные, а аутентификация через YC_TOKEN
+
 provider "yandex" {
   cloud_id  = var.cloud_id
   folder_id = var.folder_id
   zone      = var.zone
 }
+
+# указываем тип переменых и зону для подсети и ВМ
 
 variable "cloud_id" { type = string }
 variable "folder_id" { type = string }
@@ -20,6 +24,8 @@ variable "admin_cidrs" {
   description = "Адреса, которым разрешены SSH и 6443"
 }
 
+# задаем роли нашим ВМ
+
 locals {
   nodes = {
     k3s-master   = { role = "master", preemptible = false, core_fraction = 50 }
@@ -28,6 +34,8 @@ locals {
   }
 }
 
+
+# задаем образ системы и ниже создаем ресурсы по типу сеть, подсеть, группуБ
 data "yandex_compute_image" "ubuntu" {
   family = "ubuntu-2404-lts"
 }
@@ -47,18 +55,24 @@ resource "yandex_vpc_security_group" "sg" {
   name = "diplom-k3s-sg"
   network_id = yandex_vpc_network.itmo-net.id
 
+# SSH только с моих айпи
   ingress {
     protocol        = "TCP"
     description     = "SSH"
     v4_cidr_blocks = var.admin_cidrs
     port            = 22
   }
+
+  # kubectl с локальной машины, только с адресов админа.
+  # Ноды ходят к API по приватной сети, их это правило не касается
   ingress {
     protocol        = "TCP"
     description     = "k8s API"
     v4_cidr_blocks = var.admin_cidrs
     port            = 6443
   }
+
+  # ingress контроллер Траефик в к3с (открыт в мир для веб-прилок)
   ingress {
     protocol        = "TCP"
     description     = "HTTP"
@@ -71,11 +85,15 @@ resource "yandex_vpc_security_group" "sg" {
     v4_cidr_blocks = ["0.0.0.0/0"]
     port            = 443
   }
+
+  # весь трафик внутри подсети
   ingress {
     protocol        = "ANY"
     description     = "infra-cluster"
     v4_cidr_blocks = ["10.10.0.0/24"]
   }
+
+  # исходящий трафик разрешен весь
   egress {
     protocol        = "ANY"
     description     = "all out"
@@ -89,6 +107,8 @@ resource "yandex_vpc_address" "master" {
     zone_id = var.zone
   }
 }
+
+# задаем параметры для наших нод ну и ниже там указываем какую сеть юзать
 
 resource "yandex_compute_instance" "node" {
   for_each    = local.nodes
@@ -127,6 +147,8 @@ resource "yandex_compute_instance" "node" {
   }
 }
 
+
+# создается инвентарь файл на основе наших ВМ
 locals {
   inv_line = {
     for k, n in yandex_compute_instance.node :

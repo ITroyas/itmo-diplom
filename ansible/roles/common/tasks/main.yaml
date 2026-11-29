@@ -1,0 +1,10 @@
+- name: Install base package
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure swap is disabled
+  ansible.builtin.assert:
+    that: ansible_facts['swaptotal_mb'] == 0
+    fail_msg: "Swap is enabled on {{ inventory_hostname }}"

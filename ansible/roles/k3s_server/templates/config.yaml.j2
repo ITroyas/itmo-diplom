@@ -1,0 +1,8 @@
+token: "{{ k3s_token }}"
+node-name: "{{ inventory_hostname }}"
+node-ip: "{{ private_ip }}"
+advertise-address: "{{ private_ip }}"
+tls-san:
+  - "{{ ansible_host }}"
+write-kubeconfig-mode: "0600"
+secrets-encryption: true

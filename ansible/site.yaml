@@ -1,0 +1,36 @@
+- name: Base setup for all nodes
+  hosts: k3s_cluster
+  become: true
+  roles: [common]
+  tags: [common]
+
+- name: Install k3s control plane
+  hosts: master
+  become: true
+  roles: [k3s_server]
+  tags: [server]
+
+# serial: 1 катит воркеры по одному: при обновлении версии кластер не теряет все ноды сразу
+- name: Install k3s agents (one at a time)
+  hosts: workers
+  become: true
+  serial: 1
+  roles: [k3s_agent]
+  tags: [agents]
+
+# Финальная проверка: плейбук считается успешным, только если ВСЕ ноды в Ready
+- name: Verify cluster
+  hosts: master
+  become: true
+  gather_facts: false
+  tags: [verify]
+  tasks:
+    - name: Wait until all nodes are Ready
+      ansible.builtin.command: k3s kubectl get nodes --no-headers
+      register: nodes
+      until: >-
+        (nodes.stdout_lines | select('search', ' Ready ') | list | length)
+        == (groups['k3s_cluster'] | length)
+      retries: 30
+      delay: 10
+      changed_when: false

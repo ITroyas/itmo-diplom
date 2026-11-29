@@ -1,0 +1,56 @@
+# Проверяем, что нужные переменные заданы, до того как что-то менять на ноде
+- name: Assert required variables
+  ansible.builtin.assert:
+    that:
+      - k3s_version is defined
+      - k3s_token is defined
+      - private_ip is defined
+
+- name: Create k3s config dir
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+# Конфиг лежит в файле, а не во флагах командной строки: изменил шаблон,
+# запустил плейбук, и сервис сам перезапустился через handler
+- name: Render k3s agent config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  notify: Restart k3s-agent
+
+- name: Download k3s install script
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/sbin/k3s-install.sh
+    mode: "0755"
+
+# Сравниваем установленную версию с желаемой: так плейбук и ставит, и обновляет
+- name: Check installed k3s version
+  ansible.builtin.command: k3s --version
+  register: k3s_agent_installed
+  changed_when: false
+  failed_when: false
+
+- name: Install\upgrade k3s agent
+  ansible.builtin.command: /usr/local/sbin/k3s-install.sh
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: agent
+  when: k3s_version not in (k3s_agent_installed.stdout | default(''))
+  changed_when: true
+
+# Рестарт райт нау
+- name: Apply pending handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure k3s-agent is enabled and running
+  ansible.builtin.systemd:
+    name: k3s-agent
+    enabled: true
+    state: started

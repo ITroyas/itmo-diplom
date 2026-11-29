@@ -1,0 +1,3 @@
+# куда сохранитьбконфиг на локал машине и как назовем контекст
+k3s_server_kubeconfig_local: "{{ lookup('env', 'HOME') }}/.kube/diplom.yaml"
+k3s_server_context_name: diplom
