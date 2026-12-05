@@ -1,0 +1,4 @@
+---
+argocd_version: v3.5.9
+argocd_gitops_repo_url: https://github.com/ITroyas/gitops.git
+argocd_gitops_revision: main

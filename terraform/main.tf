@@ -45,58 +45,58 @@ resource "yandex_vpc_network" "itmo-net" {
 }
 
 resource "yandex_vpc_subnet" "itmo-subnet" {
-  name = "diplom-subnet"
-  zone = var.zone 
-  network_id = yandex_vpc_network.itmo-net.id 
+  name           = "diplom-subnet"
+  zone           = var.zone
+  network_id     = yandex_vpc_network.itmo-net.id
   v4_cidr_blocks = ["10.10.0.0/24"]
 }
 
 resource "yandex_vpc_security_group" "sg" {
-  name = "diplom-k3s-sg"
+  name       = "diplom-k3s-sg"
   network_id = yandex_vpc_network.itmo-net.id
 
-# SSH только с моих айпи
+  # SSH только с моих айпи
   ingress {
-    protocol        = "TCP"
-    description     = "SSH"
+    protocol       = "TCP"
+    description    = "SSH"
     v4_cidr_blocks = var.admin_cidrs
-    port            = 22
+    port           = 22
   }
 
   # kubectl с локальной машины, только с адресов админа.
   # Ноды ходят к API по приватной сети, их это правило не касается
   ingress {
-    protocol        = "TCP"
-    description     = "k8s API"
+    protocol       = "TCP"
+    description    = "k8s API"
     v4_cidr_blocks = var.admin_cidrs
-    port            = 6443
+    port           = 6443
   }
 
   # ingress контроллер Траефик в к3с (открыт в мир для веб-прилок)
   ingress {
-    protocol        = "TCP"
-    description     = "HTTP"
+    protocol       = "TCP"
+    description    = "HTTP"
     v4_cidr_blocks = ["0.0.0.0/0"]
-    port            = 80
+    port           = 80
   }
   ingress {
-    protocol        = "TCP"
-    description     = "HTTPS"
+    protocol       = "TCP"
+    description    = "HTTPS"
     v4_cidr_blocks = ["0.0.0.0/0"]
-    port            = 443
+    port           = 443
   }
 
   # весь трафик внутри подсети
   ingress {
-    protocol        = "ANY"
-    description     = "infra-cluster"
+    protocol       = "ANY"
+    description    = "infra-cluster"
     v4_cidr_blocks = ["10.10.0.0/24"]
   }
 
   # исходящий трафик разрешен весь
   egress {
-    protocol        = "ANY"
-    description     = "all out"
+    protocol       = "ANY"
+    description    = "all out"
     v4_cidr_blocks = ["0.0.0.0/0"]
   }
 }
@@ -116,6 +116,9 @@ resource "yandex_compute_instance" "node" {
   hostname    = each.key
   platform_id = "standard-v3"
   zone        = var.zone
+  lifecycle {
+    ignore_changes = [boot_disk[0].initialize_params[0].image_id]
+  }
 
   resources {
     cores         = 2
@@ -152,7 +155,7 @@ resource "yandex_compute_instance" "node" {
 locals {
   inv_line = {
     for k, n in yandex_compute_instance.node :
-    k => "${k} ansible_host=${n.network_interface[0].nat_ip_address} private_ip=${n.network_interface[0].ip_address}"
+    k => "${k} ansible_host=${local.nodes[k].role == "master" ? n.network_interface[0].nat_ip_address : n.network_interface[0].ip_address} private_ip=${n.network_interface[0].ip_address}"
   }
 }
 

@@ -1,0 +1,54 @@
+---
+- name: Download Argo CD manifests
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
+    dest: "/usr/local/share/argocd-install-{{ argocd_version }}.yaml"
+    mode: "0644"
+
+- name: Check argocd namespace
+  ansible.builtin.command: k3s kubectl get namespace argocd
+  register: argocd_ns
+  changed_when: false
+  failed_when: false
+
+- name: Create argocd namespace
+  ansible.builtin.command: k3s kubectl create namespace argocd
+  when: argocd_ns.rc != 0
+  changed_when: true
+
+- name: Check Argo CD manifest for drift
+  ansible.builtin.command: >-
+    k3s kubectl diff --server-side --force-conflicts -n argocd
+    -f /usr/local/share/argocd-install-{{ argocd_version }}.yaml
+  register: argocd_diff
+  changed_when: false
+  failed_when: argocd_diff.rc > 1
+
+- name: Apply Argo CD manifest
+  ansible.builtin.command: >-
+    k3s kubectl apply --server-side --force-conflicts -n argocd
+    -f /usr/local/share/argocd-install-{{ argocd_version }}.yaml
+  when: argocd_diff.rc == 1
+  changed_when: true
+
+- name: Wait for Argo CD components
+  ansible.builtin.command: k3s kubectl -n argocd rollout status deployment/{{ item }} --timeout=300s
+  loop: [argocd-repo-server, argocd-server]
+  changed_when: false
+
+- name: Render root application
+  ansible.builtin.template:
+    src: root-app.yaml.j2
+    dest: /usr/local/share/argocd-root-app.yaml
+    mode: "0644"
+
+- name: Check root application for drift
+  ansible.builtin.command: k3s kubectl diff --server-side -f /usr/local/share/argocd-root-app.yaml
+  register: argocd_root_diff
+  changed_when: false
+  failed_when: argocd_root_diff.rc > 1
+
+- name: Apply root application
+  ansible.builtin.command: k3s kubectl apply --server-side -f /usr/local/share/argocd-root-app.yaml
+  when: argocd_root_diff.rc == 1
+  changed_when: true

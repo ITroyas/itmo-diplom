@@ -1,0 +1,4 @@
+ansible_ssh_common_args: >-
+  -o ProxyCommand="ssh -i ~/.ssh/diplom -o StrictHostKeyChecking=no
+  -o UserKnownHostsFile=/dev/null -q -W %h:%p
+  ubuntu@{{ hostvars[groups['master'][0]].ansible_host }}"

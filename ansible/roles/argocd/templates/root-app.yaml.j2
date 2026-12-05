@@ -1,0 +1,21 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: {{ argocd_gitops_repo_url }}
+    targetRevision: {{ argocd_gitops_revision }}
+    path: platform/apps 
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc 
+    namespace: argocd 
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
