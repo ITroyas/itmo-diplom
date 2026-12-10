@@ -1,40 +1,47 @@
 ---
-- name: Download Argo CD manifests
+- name: Download Helm on the control node
   ansible.builtin.get_url:
-    url: "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
-    dest: "/usr/local/share/argocd-install-{{ argocd_version }}.yaml"
+    url: "https://get.helm.sh/helm-{{ argocd_helm_version }}-linux-amd64.tar.gz"
+    dest: "/tmp/helm-{{ argocd_helm_version }}-linux-amd64.tar.gz"
     mode: "0644"
+  delegate_to: localhost
+  become: false
+  retries: 3
+  delay: 5
+  register: argocd_helm_download
+  until: argocd_helm_download is succeeded
 
-- name: Check argocd namespace
-  ansible.builtin.command: k3s kubectl get namespace argocd
-  register: argocd_ns
-  changed_when: false
-  failed_when: false
+- name: Check Helm binary
+  ansible.builtin.stat:
+    path: /usr/local/bin/helm
+  register: argocd_helm_bin
 
-- name: Create argocd namespace
-  ansible.builtin.command: k3s kubectl create namespace argocd
-  when: argocd_ns.rc != 0
-  changed_when: true
+- name: Upload Helm archive to the node
+  ansible.builtin.copy:
+    src: "/tmp/helm-{{ argocd_helm_version }}-linux-amd64.tar.gz"
+    dest: "/tmp/helm-{{ argocd_helm_version }}-linux-amd64.tar.gz"
+    mode: "0644"
+  when: not argocd_helm_bin.stat.exists
 
-- name: Check Argo CD manifest for drift
-  ansible.builtin.command: >-
-    k3s kubectl diff --server-side --force-conflicts -n argocd
-    -f /usr/local/share/argocd-install-{{ argocd_version }}.yaml
-  register: argocd_diff
-  changed_when: false
-  failed_when: argocd_diff.rc > 1
+- name: Install Helm
+  ansible.builtin.unarchive:
+    src: "/tmp/helm-{{ argocd_helm_version }}-linux-amd64.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    extra_opts: [--strip-components=1, --wildcards, "*/helm"]
+    creates: /usr/local/bin/helm
 
-- name: Apply Argo CD manifest
-  ansible.builtin.command: >-
-    k3s kubectl apply --server-side --force-conflicts -n argocd
-    -f /usr/local/share/argocd-install-{{ argocd_version }}.yaml
-  when: argocd_diff.rc == 1
-  changed_when: true
-
-- name: Wait for Argo CD components
-  ansible.builtin.command: k3s kubectl -n argocd rollout status deployment/{{ item }} --timeout=300s
-  loop: [argocd-repo-server, argocd-server]
-  changed_when: false
+- name: Install ArgoCD
+  kubernetes.core.helm:
+    name: argocd
+    chart_ref: argo-cd
+    chart_repo_url: https://argoproj.github.io/argo-helm
+    chart_version: "{{ argocd_chart_version }}"
+    release_namespace: "{{ argocd_namespace }}"
+    create_namespace: true
+    values: "{{ argocd_values }}"
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+    wait: true
 
 - name: Render root application
   ansible.builtin.template:

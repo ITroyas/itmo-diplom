@@ -29,8 +29,8 @@ variable "admin_cidrs" {
 locals {
   nodes = {
     k3s-master   = { role = "master", preemptible = false, core_fraction = 50 }
-    k3s-worker-1 = { role = "worker", preemptible = true, core_fraction = 50 }
-    k3s-worker-2 = { role = "worker", preemptible = true, core_fraction = 50 }
+    k3s-worker-1 = { role = "worker", preemptible = true, core_fraction = 20 }
+    k3s-worker-2 = { role = "worker", preemptible = true, core_fraction = 20 }
   }
 }
 

@@ -1,4 +1,23 @@
 ---
-argocd_version: v3.5.9
+argocd_helm_version: "v3.22.2"
+argocd_chart_version: "10.20.2"
+argocd_namespace: argocd
 argocd_gitops_repo_url: https://github.com/ITroyas/gitops.git
 argocd_gitops_revision: main
+argocd_values:
+  dex:
+    enabled: false
+  notifications:
+    enabled: false
+  controller:
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {memory: 768Mi}
+  repoServer:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 384Mi}
+  server:
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {memory: 256Mi}
